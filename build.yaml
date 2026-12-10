@@ -30,5 +30,7 @@ include:
 
   - board: nice_nano/nrf52840/zmk
     shield: charybdis_left
+    cmake-args: -DZMK_EXTRA_MODULES="${GITHUB_WORKSPACE};${GITHUB_WORKSPACE}/jiggler_module"
   - board: nice_nano/nrf52840/zmk
     shield: charybdis_right
+    cmake-args: -DZMK_EXTRA_MODULES="${GITHUB_WORKSPACE};${GITHUB_WORKSPACE}/jiggler_module"
