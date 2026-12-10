@@ -1,0 +1,7 @@
+DT_COMPAT_ZMK_BEHAVIOR_RANDOM_JIGGLER := zmk,behavior-random-jiggler
+
+config ZMK_BEHAVIOR_RANDOM_JIGGLER
+    bool
+    default $(dt_compat_enabled,$(DT_COMPAT_ZMK_BEHAVIOR_RANDOM_JIGGLER))
+    depends on ZMK_POINTING
+    select ENTROPY_GENERATOR

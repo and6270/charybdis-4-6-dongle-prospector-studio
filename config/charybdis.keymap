@@ -39,6 +39,13 @@
 
 / {
   behaviors {
+    rnd_jiggler: rnd_jiggler {
+      compatible = "zmk,behavior-random-jiggler";
+      #binding-cells = <0>;
+      min-delay-ms = <800>;   // Мин. пауза между движениями (мс)
+      max-delay-ms = <4500>;  // Макс. пауза между движениями (мс)
+      max-delta = <30>;       // Макс. смещение курсора за один шаг
+    };
     hml: hml {
       compatible = "zmk,behavior-hold-tap";
       #binding-cells = <2>;
@@ -101,6 +108,10 @@
       bindings = <&sk LSHIFT>, <&caps_word>;
       mods = <(MOD_LSFT)>;
     };
+  };
+  jiggler_listener {
+    compatible = "zmk,input-listener";
+    device = <&rnd_jiggler>;
   };
   macros {
     alt64: alt64 {
@@ -366,6 +377,13 @@
     compatible = "zmk,combos";
     timeout-ms = <20>;
     require-prior-idle-ms = <250>;
+
+    combo_jiggler {
+      timeout-ms = <50>;
+      key-positions = <3 4>; // Одновременное нажатие F4 и F5
+      bindings = <&rnd_jiggler>;
+      layers = <0>;          // Работает на слое Base
+    };
 
     combo_reset_layer_left {
       key-positions = <20 24>;
