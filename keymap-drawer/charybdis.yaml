@@ -400,6 +400,9 @@ layers:
   - {t: ▽, type: trans}
   - {t: ▽, type: trans}
 combos:
+- p: [3, 4]
+  k: '&rnd_jiggler'
+  l: [Base]
 - p: [20, 24]
   k: {t: Reset, h: toggle}
 - p: [25, 29]
