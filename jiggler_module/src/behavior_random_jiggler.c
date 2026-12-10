@@ -6,8 +6,6 @@
 #include <zephyr/random/random.h>
 #include <drivers/behavior.h>
 #include <zmk/behavior.h>
-#include <zmk/hid.h>
-#include <zmk/endpoints.h>
 #include <zmk/event_manager.h>
 #include <zmk/events/keycode_state_changed.h>
 #include <dt-bindings/zmk/keys.h>
@@ -85,6 +83,12 @@ static uint32_t get_next_pause_ms(const struct behavior_jiggler_config *cfg) {
     return (uint32_t)rand_range(cfg->min_delay_ms, cfg->max_delay_ms);
 }
 
+static void send_shift_event(struct behavior_jiggler_data *data, bool pressed) {
+    data->self_key_action = true;
+    raise_zmk_keycode_state_changed_from_encoded(LSHFT, pressed, k_uptime_get());
+    data->self_key_action = false;
+}
+
 static void jiggler_work_handler(struct k_work *work) {
     struct k_work_delayable *dwork = k_work_delayable_from_work(work);
     struct behavior_jiggler_data *data =
@@ -96,11 +100,7 @@ static void jiggler_work_handler(struct k_work *work) {
 
     // 1. Завершение нажатия клавиши Left Shift
     if (data->state == STATE_KEY_RELEASE) {
-        data->self_key_action = true;
-        zmk_hid_keyboard_release(LEFT_SHIFT);
-        zmk_endpoints_send_report(HID_USAGE_KEY);
-        data->self_key_action = false;
-
+        send_shift_event(data, false);
         data->state = STATE_IDLE;
         k_work_schedule(&data->work, K_MSEC(get_next_pause_ms(cfg)));
         return;
@@ -136,11 +136,7 @@ static void jiggler_work_handler(struct k_work *work) {
             return;
         } else {
             // 15%: безопасное нажатие и отпускание Left Shift
-            data->self_key_action = true;
-            zmk_hid_keyboard_press(LEFT_SHIFT);
-            zmk_endpoints_send_report(HID_USAGE_KEY);
-            data->self_key_action = false;
-
+            send_shift_event(data, true);
             data->state = STATE_KEY_RELEASE;
             k_work_schedule(&data->work, K_MSEC(rand_range(45, 95)));
             return;
@@ -197,8 +193,8 @@ static int jiggler_keycode_listener(const zmk_event_t *eh) {
 
     const struct zmk_keycode_state_changed *ev = as_zmk_keycode_state_changed(eh);
     if (ev && ev->state) {
-        // Игнорируем F4 и F5, которыми включается/выключается само комбо
-        if (ev->keycode == F4 || ev->keycode == F5) {
+        // Игнорируем F4 и F5 (HID usage 0x3D и 0x3E), которыми управляется само комбо
+        if (ev->keycode == 0x3D || ev->keycode == 0x3E) {
             return ZMK_EV_EVENT_BUBBLE;
         }
 
@@ -225,10 +221,7 @@ static int on_keymap_binding_pressed(struct zmk_behavior_binding *binding,
         k_work_schedule(&data->work, K_NO_WAIT);
     } else {
         if (data->state == STATE_KEY_RELEASE) {
-            data->self_key_action = true;
-            zmk_hid_keyboard_release(LEFT_SHIFT);
-            zmk_endpoints_send_report(HID_USAGE_KEY);
-            data->self_key_action = false;
+            send_shift_event(data, false);
         }
         data->state = STATE_IDLE;
         k_work_cancel_delayable(&data->work);
