@@ -83,12 +83,14 @@ static uint32_t get_next_pause_ms(const struct behavior_jiggler_config *cfg) {
 }
 
 static void send_shift_hid(bool pressed) {
+#if !IS_ENABLED(CONFIG_ZMK_SPLIT) || IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
     if (pressed) {
-        zmk_hid_keyboard_press(LEFT_SHIFT);
+        zmk_hid_keyboard_press(HID_USAGE_KEY_KEYBOARD_LEFTSHIFT);
     } else {
-        zmk_hid_keyboard_release(LEFT_SHIFT);
+        zmk_hid_keyboard_release(HID_USAGE_KEY_KEYBOARD_LEFTSHIFT);
     }
-    zmk_endpoints_send_report(HID_USAGE_KEY);
+    zmk_endpoint_send_report(HID_USAGE_KEY);
+#endif
 }
 
 static void jiggler_work_handler(struct k_work *work) {
