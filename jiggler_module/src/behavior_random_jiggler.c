@@ -6,8 +6,10 @@
 #include <zephyr/random/random.h>
 #include <drivers/behavior.h>
 #include <zmk/behavior.h>
+#include <zmk/hid.h>
+#include <zmk/endpoint.h>
 #include <zmk/event_manager.h>
-#include <zmk/events/keycode_state_changed.h>
+#include <zmk/events/position_state_changed.h>
 #include <dt-bindings/zmk/keys.h>
 
 #define STEP_INTERVAL_MS 12
@@ -45,9 +47,6 @@ struct behavior_jiggler_data {
     // Параметры прокрутки колеса
     int32_t scroll_dir;
     uint32_t scroll_steps_left;
-
-    // Флаг для игнорирования собственных нажатий Shift при авто-стопе
-    bool self_key_action;
 };
 
 static struct behavior_jiggler_data *active_jiggler_instance = NULL;
@@ -83,10 +82,13 @@ static uint32_t get_next_pause_ms(const struct behavior_jiggler_config *cfg) {
     return (uint32_t)rand_range(cfg->min_delay_ms, cfg->max_delay_ms);
 }
 
-static void send_shift_event(struct behavior_jiggler_data *data, bool pressed) {
-    data->self_key_action = true;
-    raise_zmk_keycode_state_changed_from_encoded(LSHFT, pressed, k_uptime_get());
-    data->self_key_action = false;
+static void send_shift_hid(bool pressed) {
+    if (pressed) {
+        zmk_hid_keyboard_press(LEFT_SHIFT);
+    } else {
+        zmk_hid_keyboard_release(LEFT_SHIFT);
+    }
+    zmk_endpoint_send_report(HID_USAGE_KEY);
 }
 
 static void jiggler_work_handler(struct k_work *work) {
@@ -100,7 +102,7 @@ static void jiggler_work_handler(struct k_work *work) {
 
     // 1. Завершение нажатия клавиши Left Shift
     if (data->state == STATE_KEY_RELEASE) {
-        send_shift_event(data, false);
+        send_shift_hid(false);
         data->state = STATE_IDLE;
         k_work_schedule(&data->work, K_MSEC(get_next_pause_ms(cfg)));
         return;
@@ -136,7 +138,7 @@ static void jiggler_work_handler(struct k_work *work) {
             return;
         } else {
             // 15%: безопасное нажатие и отпускание Left Shift
-            send_shift_event(data, true);
+            send_shift_hid(true);
             data->state = STATE_KEY_RELEASE;
             k_work_schedule(&data->work, K_MSEC(rand_range(45, 95)));
             return;
@@ -184,20 +186,23 @@ static void jiggler_work_handler(struct k_work *work) {
     }
 }
 
-// Слушатель нажатий клавиш: автоматически отключает джигглер, если вы начали печатать
-static int jiggler_keycode_listener(const zmk_event_t *eh) {
+// Слушатель физических нажатий на клавиатуре: автоматически отключает джигглер при возврате за ПК
+static int jiggler_position_listener(const zmk_event_t *eh) {
     struct behavior_jiggler_data *data = active_jiggler_instance;
-    if (!data || !data->active || data->self_key_action) {
+    if (!data || !data->active) {
         return ZMK_EV_EVENT_BUBBLE;
     }
 
-    const struct zmk_keycode_state_changed *ev = as_zmk_keycode_state_changed(eh);
+    const struct zmk_position_state_changed *ev = as_zmk_position_state_changed(eh);
     if (ev && ev->state) {
-        // Игнорируем F4 и F5 (HID usage 0x3D и 0x3E), которыми управляется само комбо
-        if (ev->keycode == 0x3D || ev->keycode == 0x3E) {
+        // Игнорируем позиции 3 и 4 (F4 и F5), которыми включается/выключается само комбо
+        if (ev->position == 3 || ev->position == 4) {
             return ZMK_EV_EVENT_BUBBLE;
         }
 
+        if (data->state == STATE_KEY_RELEASE) {
+            send_shift_hid(false);
+        }
         data->active = false;
         data->state = STATE_IDLE;
         k_work_cancel_delayable(&data->work);
@@ -206,8 +211,8 @@ static int jiggler_keycode_listener(const zmk_event_t *eh) {
     return ZMK_EV_EVENT_BUBBLE;
 }
 
-ZMK_LISTENER(random_jiggler_auto_stop, jiggler_keycode_listener);
-ZMK_SUBSCRIPTION(random_jiggler_auto_stop, zmk_keycode_state_changed);
+ZMK_LISTENER(random_jiggler_auto_stop, jiggler_position_listener);
+ZMK_SUBSCRIPTION(random_jiggler_auto_stop, zmk_position_state_changed);
 
 static int on_keymap_binding_pressed(struct zmk_behavior_binding *binding,
                                      struct zmk_behavior_binding_event event) {
@@ -221,7 +226,7 @@ static int on_keymap_binding_pressed(struct zmk_behavior_binding *binding,
         k_work_schedule(&data->work, K_NO_WAIT);
     } else {
         if (data->state == STATE_KEY_RELEASE) {
-            send_shift_event(data, false);
+            send_shift_hid(false);
         }
         data->state = STATE_IDLE;
         k_work_cancel_delayable(&data->work);
@@ -245,7 +250,6 @@ static int behavior_jiggler_init(const struct device *dev) {
     data->dev = dev;
     data->active = false;
     data->state = STATE_IDLE;
-    data->self_key_action = false;
     active_jiggler_instance = data;
     k_work_init_delayable(&data->work, jiggler_work_handler);
     return 0;
