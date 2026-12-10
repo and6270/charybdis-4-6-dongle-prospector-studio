@@ -7,7 +7,7 @@
 #include <drivers/behavior.h>
 #include <zmk/behavior.h>
 #include <zmk/hid.h>
-#include <zmk/endpoint.h>
+#include <zmk/endpoints.h>
 #include <zmk/event_manager.h>
 #include <zmk/events/position_state_changed.h>
 #include <dt-bindings/zmk/keys.h>
@@ -88,7 +88,7 @@ static void send_shift_hid(bool pressed) {
     } else {
         zmk_hid_keyboard_release(LEFT_SHIFT);
     }
-    zmk_endpoint_send_report(HID_USAGE_KEY);
+    zmk_endpoints_send_report(HID_USAGE_KEY);
 }
 
 static void jiggler_work_handler(struct k_work *work) {
