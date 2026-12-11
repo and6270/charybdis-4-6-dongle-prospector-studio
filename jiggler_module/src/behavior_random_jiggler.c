@@ -8,8 +8,6 @@
 #include <zmk/behavior.h>
 #include <zmk/hid.h>
 #include <zmk/endpoints.h>
-#include <zmk/event_manager.h>
-#include <zmk/events/position_state_changed.h>
 #include <dt-bindings/zmk/keys.h>
 
 #define STEP_INTERVAL_MS 12
@@ -48,8 +46,6 @@ struct behavior_jiggler_data {
     int32_t scroll_dir;
     uint32_t scroll_steps_left;
 };
-
-static struct behavior_jiggler_data *active_jiggler_instance = NULL;
 
 static int32_t rand_range(int32_t min, int32_t max) {
     if (min >= max) return min;
@@ -188,34 +184,6 @@ static void jiggler_work_handler(struct k_work *work) {
     }
 }
 
-// Слушатель физических нажатий на клавиатуре: автоматически отключает джигглер при возврате за ПК
-static int jiggler_position_listener(const zmk_event_t *eh) {
-    struct behavior_jiggler_data *data = active_jiggler_instance;
-    if (!data || !data->active) {
-        return ZMK_EV_EVENT_BUBBLE;
-    }
-
-    const struct zmk_position_state_changed *ev = as_zmk_position_state_changed(eh);
-    if (ev && ev->state) {
-        // Игнорируем позиции 3 и 4 (F4 и F5), которыми включается/выключается само комбо
-        if (ev->position == 3 || ev->position == 4) {
-            return ZMK_EV_EVENT_BUBBLE;
-        }
-
-        if (data->state == STATE_KEY_RELEASE) {
-            send_shift_hid(false);
-        }
-        data->active = false;
-        data->state = STATE_IDLE;
-        k_work_cancel_delayable(&data->work);
-    }
-
-    return ZMK_EV_EVENT_BUBBLE;
-}
-
-ZMK_LISTENER(random_jiggler_auto_stop, jiggler_position_listener);
-ZMK_SUBSCRIPTION(random_jiggler_auto_stop, zmk_position_state_changed);
-
 static int on_keymap_binding_pressed(struct zmk_behavior_binding *binding,
                                      struct zmk_behavior_binding_event event) {
     const struct device *dev = zmk_behavior_get_binding(binding->behavior_dev);
@@ -252,7 +220,6 @@ static int behavior_jiggler_init(const struct device *dev) {
     data->dev = dev;
     data->active = false;
     data->state = STATE_IDLE;
-    active_jiggler_instance = data;
     k_work_init_delayable(&data->work, jiggler_work_handler);
     return 0;
 }
